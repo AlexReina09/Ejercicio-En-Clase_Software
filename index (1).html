@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NetAssist Pro — Redes Convergentes</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg0: #0d1117;  --bg1: #161b22;  --bg2: #1c2128;  --bg3: #22272e;
+  --border: #30363d;  --border2: #3d444d;
+  --t0: #e6edf3;   --t1: #8d96a0;   --t2: #5a6470;
+  --blue: #58a6ff;  --green: #3fb950; --amber: #d29922; --red: #f85149;
+  --cyan: #39d0d8;  --purple: #bc8cff;
+  --blue-bg: rgba(88,166,255,.12);  --green-bg: rgba(63,185,80,.12);
+  --amber-bg: rgba(210,153,34,.12); --red-bg: rgba(248,81,73,.12);
+  --r: 8px;  --rl: 12px;  --mono: 'JetBrains Mono', monospace;
+}
+body { font-family: 'Inter', sans-serif; background: var(--bg0); color: var(--t0); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+/* TOPBAR */
+.topbar { background: var(--bg1); border-bottom: 1px solid var(--border); padding: 0 20px; height: 52px; display: flex; align-items: center; gap: 16px; flex-shrink: 0; z-index: 10; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-icon { width: 28px; height: 28px; background: linear-gradient(135deg, #58a6ff, #39d0d8); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+.brand-name { font-size: 14px; font-weight: 600; color: var(--t0); }
+.brand-sub  { font-size: 11px; color: var(--t1); }
+.topbar-sep { flex: 1; }
+.status-pill { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--green-bg); border: 1px solid rgba(63,185,80,.3); font-size: 12px; color: var(--green); }
+.pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.8)} }
+#clock { font-family: var(--mono); font-size: 12px; color: var(--t1); }
+
+/* LAYOUT */
+.app-body { display: flex; flex: 1; overflow: hidden; }
+
+/* SIDEBAR */
+.sidebar { width: 220px; background: var(--bg1); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; overflow-y: auto; }
+.nav-section { padding: 16px 16px 6px; font-size: 10px; font-weight: 600; color: var(--t2); text-transform: uppercase; letter-spacing: .1em; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 16px; font-size: 13px; color: var(--t1); cursor: pointer; border-left: 2px solid transparent; transition: all .15s; user-select: none; }
+.nav-item:hover { background: var(--bg2); color: var(--t0); }
+.nav-item.active { background: var(--blue-bg); color: var(--blue); border-left-color: var(--blue); font-weight: 500; }
+.nav-item svg { width: 16px; height: 16px; flex-shrink: 0; opacity: .7; }
+.nav-item.active svg { opacity: 1; }
+.nav-badge { margin-left: auto; font-size: 10px; padding: 1px 6px; border-radius: 99px; background: var(--red-bg); color: var(--red); font-weight: 600; }
+
+/* MAIN */
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.panel-bar { background: var(--bg1); border-bottom: 1px solid var(--border); padding: 10px 20px; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.panel-bar h1 { font-size: 15px; font-weight: 600; }
+.panel-bar p  { font-size: 12px; color: var(--t1); }
+.content { flex: 1; overflow-y: auto; padding: 18px 20px; }
+
+/* PANELS */
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* CARDS */
+.card { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--rl); padding: 16px; }
+.card-title { font-size: 11px; font-weight: 600; color: var(--t1); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 12px; }
+
+/* METRIC GRID */
+.metric-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.metric-card { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--r); padding: 14px 16px; }
+.metric-label { font-size: 11px; color: var(--t1); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .06em; }
+.metric-val { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.metric-sub { font-size: 11px; color: var(--t2); margin-top: 4px; }
+.metric-alert { border-color: rgba(248,81,73,.3); }
+.metric-warn  { border-color: rgba(210,153,34,.3); }
+.metric-ok    { border-color: rgba(63,185,80,.3); }
+
+/* BADGES */
+.badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600; }
+.b-blue   { background: var(--blue-bg);  color: var(--blue); }
+.b-green  { background: var(--green-bg); color: var(--green); }
+.b-amber  { background: var(--amber-bg); color: var(--amber); }
+.b-red    { background: var(--red-bg);   color: var(--red); }
+.b-purple { background: rgba(188,140,255,.12); color: var(--purple); }
+
+/* CHARTS */
+.chart-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 16px; }
+.chart-wrap { position: relative; height: 160px; }
+
+/* FORMS */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.form-group { display: flex; flex-direction: column; gap: 5px; }
+.form-group label { font-size: 11px; font-weight: 500; color: var(--t1); text-transform: uppercase; letter-spacing: .06em; }
+.form-group input, .form-group select {
+  background: var(--bg0); border: 1px solid var(--border2); border-radius: var(--r);
+  color: var(--t0); font-size: 13px; padding: 7px 10px; font-family: inherit;
+  transition: border-color .15s;
+}
+.form-group input:focus, .form-group select:focus { outline: none; border-color: var(--blue); }
+.full { grid-column: 1/-1; }
+.btn { padding: 7px 16px; border-radius: var(--r); font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid var(--border2); transition: all .15s; }
+.btn-primary { background: var(--blue); color: #000; border-color: transparent; }
+.btn-primary:hover { opacity: .85; }
+.btn-ghost { background: transparent; color: var(--t1); }
+.btn-ghost:hover { background: var(--bg2); color: var(--t0); }
+.btn-danger { background: var(--red-bg); color: var(--red); border-color: rgba(248,81,73,.3); }
+
+/* CODE OUTPUT */
+.code-wrap { position: relative; }
+.code-output { background: var(--bg0); border: 1px solid var(--border); border-radius: var(--r); padding: 14px 16px; font-family: var(--mono); font-size: 12px; line-height: 1.7; overflow-x: auto; white-space: pre; min-height: 180px; color: var(--t0); tab-size: 2; }
+.code-output .kw-comment { color: var(--t2); }
+.code-output .kw-cmd   { color: var(--blue); }
+.code-output .kw-val   { color: var(--amber); }
+.copy-btn { position: absolute; top: 10px; right: 10px; font-size: 11px; padding: 3px 10px; background: var(--bg2); border: 1px solid var(--border2); color: var(--t1); border-radius: var(--r); cursor: pointer; }
+.copy-btn:hover { color: var(--t0); }
+
+/* VENDOR TABS */
+.vtabs { display: flex; gap: 6px; margin-bottom: 14px; }
+.vtab { padding: 6px 14px; border-radius: var(--r); font-size: 12px; font-weight: 500; cursor: pointer; border: 1px solid var(--border2); background: var(--bg2); color: var(--t1); transition: all .15s; }
+.vtab.active { border-color: var(--blue); background: var(--blue-bg); color: var(--blue); }
+
+/* STREAMS TABLE */
+.tbl-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { font-size: 10px; font-weight: 600; color: var(--t2); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+td { padding: 7px 8px; border-bottom: 1px solid rgba(48,54,61,.5); font-family: var(--mono); white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: var(--bg2); }
+
+/* PORT GRID */
+.port-legend { display: flex; gap: 14px; margin-bottom: 10px; font-size: 12px; color: var(--t1); }
+.leg-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 4px; vertical-align: middle; }
+.port-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; margin-bottom: 14px; }
+.port-btn { aspect-ratio: 1; border-radius: 5px; border: 1px solid var(--border2); background: var(--bg2); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 9px; color: var(--t2); transition: all .15s; font-family: var(--mono); font-weight: 500; }
+.port-btn:hover { border-color: var(--blue); color: var(--blue); }
+.port-btn.voice { background: var(--blue-bg); color: var(--blue); border-color: rgba(88,166,255,.4); }
+.port-btn.trunk { background: var(--green-bg); color: var(--green); border-color: rgba(63,185,80,.4); }
+.port-btn.data  { background: var(--amber-bg); color: var(--amber); border-color: rgba(210,153,34,.4); }
+
+/* EVENTS */
+.event-list { display: flex; flex-direction: column; gap: 6px; }
+.event-item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; background: var(--bg2); border-radius: var(--r); border-left: 3px solid; font-size: 12px; }
+.ev-info   { border-left-color: var(--blue); }
+.ev-success{ border-left-color: var(--green); }
+.ev-warn   { border-left-color: var(--amber); }
+.ev-danger { border-left-color: var(--red); }
+.ev-time  { font-family: var(--mono); font-size: 11px; color: var(--t2); white-space: nowrap; padding-top: 1px; }
+.ev-msg   { flex: 1; color: var(--t0); }
+.ev-src   { font-size: 11px; color: var(--t2); margin-top: 2px; }
+
+/* ALERT CARDS */
+.alert-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+.alert-card { border-radius: var(--r); padding: 12px 14px; border: 1px solid; }
+.ac-ok   { background: var(--green-bg); border-color: rgba(63,185,80,.3); }
+.ac-warn { background: var(--amber-bg); border-color: rgba(210,153,34,.3); }
+.ac-err  { background: var(--red-bg);   border-color: rgba(248,81,73,.3); }
+.ac-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+.ac-val   { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; font-family: var(--mono); }
+.ac-desc  { font-size: 11px; margin-top: 3px; opacity: .8; }
+
+/* MOS BAR */
+.mos-bar-wrap { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+.mos-bar { height: 6px; border-radius: 3px; display: inline-block; }
+
+/* ACL TABLE */
+.acl-permit { color: var(--green); }
+.acl-deny   { color: var(--red); }
+
+/* SCROLLBAR */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-icon">⚡</div>
+    <div>
+      <div class="brand-name">NetAssist Pro</div>
+      <div class="brand-sub">Redes Convergentes</div>
+    </div>
+  </div>
+  <div class="topbar-sep"></div>
+  <div class="status-pill"><div class="pulse"></div>Simulación activa</div>
+  <div id="clock">--:--:--</div>
+</div>
+
+<div class="app-body">
+<!-- SIDEBAR -->
+<nav class="sidebar">
+  <div class="nav-section">Monitoreo</div>
+  <div class="nav-item active" onclick="showPanel('dashboard',this)">
+    <svg viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/><rect x="9" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/><rect x="9" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/></svg>
+    Dashboard
+  </div>
+  <div class="nav-item" onclick="showPanel('analyzer',this)">
+    <svg viewBox="0 0 16 16" fill="none"><polyline points="1,13 4,8 7,10 10,4 13,6 15,3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Analizador RTP/RTSP
+    <span class="nav-badge" id="alert-badge" style="display:none">!</span>
+  </div>
+  <div class="nav-section">Configuración</div>
+  <div class="nav-item" onclick="showPanel('config',this)">
+    <svg viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="9" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5 4V3a1 1 0 011-1h4a1 1 0 011 1v1" stroke="currentColor" stroke-width="1.3"/><path d="M5 8.5h6M5 11h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+    Multi-vendor Config
+  </div>
+  <div class="nav-item" onclick="showPanel('vlan',this)">
+    <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+    VLAN Voice
+  </div>
+  <div class="nav-item" onclick="showPanel('acl',this)">
+    <svg viewBox="0 0 16 16" fill="none"><path d="M8 1L2 4v5c0 3 2.5 5.2 6 6 3.5-.8 6-3 6-6V4L8 1z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+    ACLs
+  </div>
+  <div class="nav-section">Sistema</div>
+  <div class="nav-item" onclick="showPanel('history',this)">
+    <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/><path d="M8 5v3.5l2.5 1.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+    Historial
+  </div>
+  <div class="nav-item" onclick="showPanel('events',this)">
+    <svg viewBox="0 0 16 16" fill="none"><path d="M8 1a7 7 0 100 14A7 7 0 008 1zM8 5v4M8 11v1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+    Log de Eventos
+  </div>
+</nav>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="panel-bar">
+    <div>
+      <h1 id="panel-title">Dashboard de Red</h1>
+      <p id="panel-desc">Métricas en tiempo real — voz, video y datos</p>
+    </div>
+  </div>
+  <div class="content">
+
+  <!-- ═══ DASHBOARD ═══════════════════════════════════════════════════════ -->
+  <div class="panel active" id="panel-dashboard">
+    <div class="metric-grid">
+      <div class="metric-card metric-ok">
+        <div class="metric-label">Disponibilidad</div>
+        <div class="metric-val" id="m-avail" style="color:var(--green)">—</div>
+        <div class="metric-sub">Última hora</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Ancho de banda</div>
+        <div class="metric-val" id="m-bw">—</div>
+        <div class="metric-sub">de 1 Gbps total</div>
+      </div>
+      <div class="metric-card metric-warn" id="mc-jitter">
+        <div class="metric-label">Jitter promedio</div>
+        <div class="metric-val" id="m-jitter">—</div>
+        <div class="metric-sub">Umbral: 10 ms</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Pérdida paquetes</div>
+        <div class="metric-val" id="m-loss">—</div>
+        <div class="metric-sub">Umbral: 1%</div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="card">
+        <div class="card-title">Tráfico en tiempo real (Mbps)</div>
+        <div class="chart-wrap"><canvas id="bwChart" role="img" aria-label="Ancho de banda en tiempo real">Tráfico simulado.</canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Calidad de voz — MOS</div>
+        <div class="chart-wrap"><canvas id="mosChart" role="img" aria-label="MOS en tiempo real">MOS simulado.</canvas></div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">
+        <div class="card-title" style="margin-bottom:0">Distribución de tráfico</div>
+        <span style="font-size:11px;color:var(--t2)"><span style="color:var(--blue)">■</span> Datos &nbsp;<span style="color:var(--green)">■</span> Voz (RTP) &nbsp;<span style="color:var(--amber)">■</span> Video (RTSP)</span>
+      </div>
+      <div style="position:relative;height:90px"><canvas id="distChart" role="img" aria-label="Distribución de tráfico">Distribución datos, voz y video.</canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Alertas activas</div>
+      <div id="dash-alerts" style="display:flex;flex-direction:column;gap:6px"><p style="color:var(--t2);font-size:13px">Sin alertas activas.</p></div>
+    </div>
+  </div>
+
+  <!-- ═══ ANALIZADOR ══════════════════════════════════════════════════════ -->
+  <div class="panel" id="panel-analyzer">
+    <div class="alert-row">
+      <div class="alert-card ac-ok" id="ac-mos">
+        <div class="ac-label" style="color:var(--green)">MOS Estimado</div>
+        <div class="ac-val" id="an-mos" style="color:var(--green)">—</div>
+        <div class="ac-desc" style="color:var(--green)">Calidad de voz E-model</div>
+      </div>
+      <div class="alert-card ac-warn" id="ac-jitter">
+        <div class="ac-label" style="color:var(--amber)">Jitter</div>
+        <div class="ac-val" id="an-jitter" style="color:var(--amber)">—</div>
+        <div class="ac-desc" style="color:var(--amber)">Umbral: 10 ms</div>
+      </div>
+      <div class="alert-card ac-ok" id="ac-delay">
+        <div class="ac-label" style="color:var(--green)">Delay E2E</div>
+        <div class="ac-val" id="an-delay" style="color:var(--green)">—</div>
+        <div class="ac-desc" style="color:var(--green)">Umbral: 150 ms</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+      <button class="btn btn-danger" id="cap-btn" onclick="toggleCapture()">■ Detener captura</button>
+      <button class="btn btn-ghost" onclick="fetch('/api/analyzer/start',{method:'POST'})">▶ Reiniciar</button>
+      <span id="cap-status" style="font-size:12px;color:var(--t1);margin-left:6px">Capturando tráfico sintético RTP/RTSP...</span>
+    </div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr>
+            <th>Flujo</th><th>Tipo</th><th>IP Origen</th><th>IP Destino</th>
+            <th>Puerto</th><th>Codec</th><th>Jitter</th><th>Delay</th>
+            <th>Loss%</th><th>Pkts/s</th><th>MOS</th><th>Estado</th>
+          </tr></thead>
+          <tbody id="stream-tbody"><tr><td colspan="12" style="text-align:center;color:var(--t2);padding:20px">Conectando...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Jitter & Delay por muestra (ms)</div>
+      <div style="position:relative;height:110px"><canvas id="jitterChart" role="img" aria-label="Historial de jitter y delay">Historial.</canvas></div>
+      <div style="display:flex;gap:14px;margin-top:8px;font-size:11px;color:var(--t2)">
+        <span><span style="color:var(--amber)">—</span> Jitter (ms)</span>
+        <span><span style="color:var(--purple)">- -</span> Delay (ms)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ CONFIG MULTI-VENDOR ═════════════════════════════════════════════ -->
+  <div class="panel" id="panel-config">
+    <div style="display:flex;gap:12px">
+      <div style="flex:1">
+        <div class="vtabs">
+          <div class="vtab active" id="vt-cisco" onclick="setVendor('cisco')">🔵 Cisco IOS</div>
+          <div class="vtab" id="vt-huawei" onclick="setVendor('huawei')">🔴 Huawei VRP</div>
+        </div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-title">Parámetros de configuración</div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Módulo</label>
+              <select id="cfg-module">
+                <option value="vlan-voice">VLAN Voice (acceso convergente)</option>
+                <option value="qos">QoS — Priorización tráfico sensible</option>
+                <option value="acl-std">ACL Estándar</option>
+                <option value="acl-ext">ACL Extendida (SIP/RTP/RTSP)</option>
+                <option value="full-voice">Configuración completa Voice</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Interfaz / Puerto</label>
+              <input id="cfg-iface" value="GigabitEthernet0/1">
+            </div>
+            <div class="form-group">
+              <label>VLAN ID Voz</label>
+              <input id="cfg-vv" type="number" value="100" min="1" max="4094">
+            </div>
+            <div class="form-group">
+              <label>VLAN ID Datos</label>
+              <input id="cfg-vd" type="number" value="10" min="1" max="4094">
+            </div>
+            <div class="form-group">
+              <label>IP origen (ACL)</label>
+              <input id="cfg-src" value="10.0.100.0">
+            </div>
+            <div class="form-group">
+              <label>Wildcard / Máscara</label>
+              <input id="cfg-wc" value="0.0.0.255">
+            </div>
+            <div class="form-group">
+              <label>DSCP voz</label>
+              <select id="cfg-dscp">
+                <option value="ef">EF (46) — Expedited Forwarding voz</option>
+                <option value="af41">AF41 — Video conferencia</option>
+                <option value="af31">AF31 — Call signaling</option>
+                <option value="cs0">CS0 — Best Effort</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>CoS (802.1p)</label>
+              <select id="cfg-cos">
+                <option value="5">5 — Voz</option>
+                <option value="4">4 — Video</option>
+                <option value="3">3 — Call signaling</option>
+                <option value="0">0 — Data</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Nombre ACL</label>
+              <input id="cfg-aclname" value="VOICE_POLICY">
+            </div>
+            <div class="form-group">
+              <label>BW voz (%)</label>
+              <input id="cfg-bw" type="number" value="30" min="5" max="70">
+            </div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-primary" onclick="generateConfig()">Generar configuración ↗</button>
+            <button class="btn btn-ghost" onclick="saveConfig()">Guardar en historial</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="code-wrap">
+      <div class="code-output" id="cfg-output"><span style="color:var(--t2)">Selecciona parámetros y haz clic en "Generar configuración"...</span></div>
+      <button class="copy-btn" onclick="copyCode('cfg-output')">Copiar</button>
+    </div>
+  </div>
+
+  <!-- ═══ VLAN VOICE ═══════════════════════════════════════════════════════ -->
+  <div class="panel" id="panel-vlan">
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-title">Asignación de puertos — Switch convergente (24 puertos)</div>
+      <div class="port-legend">
+        <span><span class="leg-dot" style="background:var(--blue)"></span>Voice VLAN</span>
+        <span><span class="leg-dot" style="background:var(--green)"></span>Trunk 802.1Q</span>
+        <span><span class="leg-dot" style="background:var(--amber)"></span>Data</span>
+        <span><span class="leg-dot" style="background:var(--bg2);border:1px solid var(--border2)"></span>Libre</span>
+        <span style="font-size:11px;color:var(--t2);margin-left:auto">Haz clic para cambiar modo</span>
+      </div>
+      <div class="port-grid" id="port-grid"></div>
+      <div class="form-grid" style="margin-bottom:12px">
+        <div class="form-group">
+          <label>Vendor</label>
+          <select id="vlan-vendor">
+            <option value="cisco">Cisco IOS</option>
+            <option value="huawei">Huawei VRP</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>VLAN Voice</label>
+          <input id="vlan-vv" type="number" value="100">
+        </div>
+        <div class="form-group">
+          <label>VLAN Data</label>
+          <input id="vlan-vd" type="number" value="10">
+        </div>
+        <div class="form-group">
+          <label>DSCP</label>
+          <select id="vlan-dscp"><option value="ef">EF</option><option value="af41">AF41</option></select>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="genVlanConfig()">Generar config puertos ↗</button>
+        <button class="btn btn-ghost" onclick="autoAssign()">Auto-asignar</button>
+        <button class="btn btn-ghost" onclick="resetPorts()">Reset</button>
+      </div>
+    </div>
+    <div class="code-wrap">
+      <div class="code-output" id="vlan-output"><span style="color:var(--t2)">Asigna puertos y genera la configuración...</span></div>
+      <button class="copy-btn" onclick="copyCode('vlan-output')">Copiar</button>
+    </div>
+  </div>
+
+  <!-- ═══ ACL ══════════════════════════════════════════════════════════════ -->
+  <div class="panel" id="panel-acl">
+    <div class="vtabs">
+      <div class="vtab active" id="at-cisco"  onclick="setAclVendor('cisco')">🔵 Cisco IOS</div>
+      <div class="vtab" id="at-huawei" onclick="setAclVendor('huawei')">🔴 Huawei VRP</div>
+    </div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-title">Reglas de acceso — Tráfico convergente</div>
+      <div class="tbl-wrap" style="margin-bottom:12px">
+        <table>
+          <thead><tr><th>#</th><th>Acción</th><th>Proto</th><th>IP Origen</th><th>IP Destino</th><th>Puerto dst</th><th>Descripción</th></tr></thead>
+          <tbody id="acl-tbody"></tbody>
+        </table>
+      </div>
+      <div class="form-grid">
+        <div class="form-group"><label>Nombre ACL</label><input id="acl-name" value="VOICE_POLICY"></div>
+        <div class="form-group"><label>Interfaz</label><input id="acl-ifc" value="GigabitEthernet0/1"></div>
+      </div>
+      <button class="btn btn-primary" onclick="genAcl()">Generar ACL ↗</button>
+    </div>
+    <div class="code-wrap">
+      <div class="code-output" id="acl-output"><span style="color:var(--t2)">Haz clic en "Generar ACL" para ver la configuración...</span></div>
+      <button class="copy-btn" onclick="copyCode('acl-output')">Copiar</button>
+    </div>
+  </div>
+
+  <!-- ═══ HISTORIAL ════════════════════════════════════════════════════════ -->
+  <div class="panel" id="panel-history">
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+      <button class="btn btn-ghost" onclick="loadHistory()">↻ Actualizar</button>
+      <button class="btn btn-danger" onclick="clearHistory()">Limpiar historial</button>
+    </div>
+    <div id="history-list"><p style="color:var(--t2);font-size:13px">Cargando...</p></div>
+  </div>
+
+  <!-- ═══ EVENTOS ══════════════════════════════════════════════════════════ -->
+  <div class="panel" id="panel-events">
+    <div style="display:flex;gap:8px;margin-bottom:14px;align-items:center">
+      <span style="font-size:12px;color:var(--t1)">Últimos eventos del sistema</span>
+      <button class="btn btn-ghost" style="margin-left:auto" onclick="loadEvents()">↻ Actualizar</button>
+    </div>
+    <div class="event-list" id="event-list"><p style="color:var(--t2);font-size:13px">Cargando...</p></div>
+  </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+</div><!-- /app-body -->
+
+<script>
+// ─── Globals ───────────────────────────────────────────────────────────────
+const socket = io();
+let capturing = true;
+let currentVendor = 'cisco';
+let currentAclVendor = 'cisco';
+let portStates = new Array(24).fill('free');
+let bwChart, mosChart, distChart, jitterChart;
+let aclRules = [];
+
+// ─── Clock ─────────────────────────────────────────────────────────────────
+setInterval(()=>{ document.getElementById('clock').textContent = new Date().toLocaleTimeString('es-CO'); }, 1000);
+
+// ─── Panels ────────────────────────────────────────────────────────────────
+const panelMeta = {
+  dashboard: ['Dashboard de Red',            'Métricas en tiempo real — voz, video y datos'],
+  analyzer:  ['Analizador de Tráfico RTP/RTSP','Captura sintética de flujos convergentes — MOS, jitter, delay'],
+  config:    ['Generador Multi-Vendor',       'Plantillas Cisco IOS y Huawei VRP'],
+  vlan:      ['VLAN Voice',                   'Asignación de puertos con CoS y DSCP automático'],
+  acl:       ['Listas de Control de Acceso',  'SIP · RTP · RTSP — Cisco IOS / Huawei VRP'],
+  history:   ['Historial de Configuraciones', 'Configuraciones guardadas localmente'],
+  events:    ['Log de Eventos',               'Eventos del sistema en tiempo real'],
+};
+function showPanel(id, el) {
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  el.classList.add('active');
+  const [t,d]=panelMeta[id]||[id,''];
+  document.getElementById('panel-title').textContent=t;
+  document.getElementById('panel-desc').textContent=d;
+  if(id==='history') loadHistory();
+  if(id==='events') loadEvents();
+}
+
+// ─── Charts ────────────────────────────────────────────────────────────────
+function mkChart(id, type, datasets, yOpts={}) {
+  return new Chart(document.getElementById(id), {
+    type,
+    data: { labels: Array.from({length:40},(_,i)=>i), datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { display: false },
+        y: { border:{display:false}, grid:{color:'rgba(255,255,255,.05)'}, ticks:{color:'#5a6470',font:{size:10},maxTicksLimit:4}, ...yOpts }
+      }
+    }
+  });
+}
+function initCharts() {
+  const empty40 = ()=>new Array(40).fill(null);
+  bwChart = mkChart('bwChart','line',[
+    {data:empty40(),borderColor:'#58a6ff',borderWidth:1.5,fill:true,backgroundColor:'rgba(88,166,255,.08)',tension:.35,pointRadius:0}
+  ],{min:300,max:1050,ticks:{callback:v=>v+'M',color:'#5a6470',font:{size:10},maxTicksLimit:4}});
+
+  mosChart = mkChart('mosChart','line',[
+    {data:empty40(),borderColor:'#3fb950',borderWidth:1.5,fill:true,backgroundColor:'rgba(63,185,80,.08)',tension:.35,pointRadius:0}
+  ],{min:1,max:5,ticks:{color:'#5a6470',font:{size:10},maxTicksLimit:5}});
+
+  distChart = mkChart('distChart','bar',[
+    {data:empty40(),backgroundColor:'#378ADD',borderWidth:0,stack:'a'},
+    {data:empty40(),backgroundColor:'#3fb950',borderWidth:0,stack:'a'},
+    {data:empty40(),backgroundColor:'#d29922',borderWidth:0,stack:'a'},
+  ],{stacked:true,ticks:{callback:v=>v+'M',color:'#5a6470',font:{size:10},maxTicksLimit:4}});
+  distChart.options.scales.x.stacked=true;
+
+  jitterChart = mkChart('jitterChart','line',[
+    {data:empty40(),borderColor:'#d29922',borderWidth:1.5,fill:false,tension:.4,pointRadius:0},
+    {data:empty40(),borderColor:'#bc8cff',borderWidth:1.5,fill:false,tension:.4,pointRadius:0,borderDash:[5,4]},
+  ],{ticks:{callback:v=>v+'ms',color:'#5a6470',font:{size:10},maxTicksLimit:4}});
+}
+
+// ─── WebSocket live update ─────────────────────────────────────────────────
+socket.on('live_update', data=>{
+  const m = data.metrics;
+  if(!m) return;
+
+  // Metric cards
+  document.getElementById('m-avail').textContent = m.availability_pct+'%';
+  document.getElementById('m-bw').textContent = m.bw_mbps+' Mbps';
+  const jv=m.jitter_ms, lv=m.packet_loss_pct;
+  document.getElementById('m-jitter').textContent = jv+' ms';
+  document.getElementById('m-jitter').style.color = jv>10?'var(--amber)':'var(--green)';
+  document.getElementById('mc-jitter').className = 'metric-card '+(jv>10?'metric-warn':'metric-ok');
+  document.getElementById('m-loss').textContent = lv+'%';
+  document.getElementById('m-loss').style.color = lv>1?'var(--amber)':'var(--t0)';
+
+  // Charts push
+  push(bwChart,  0, m.bw_mbps);
+  push(mosChart, 0, m.mos);
+  push(distChart,0, m.traffic_dist?.data||0);
+  push(distChart,1, m.traffic_dist?.voice||0);
+  push(distChart,2, m.traffic_dist?.video||0);
+  push(jitterChart,0, m.jitter_ms);
+  push(jitterChart,1, m.delay_ms);
+  bwChart.update('none'); mosChart.update('none'); distChart.update('none'); jitterChart.update('none');
+
+  // Alerts
+  const alerts = m.alerts||[];
+  document.getElementById('alert-badge').style.display = alerts.length?'inline':'none';
+  const adiv = document.getElementById('dash-alerts');
+  adiv.innerHTML = alerts.length
+    ? alerts.map(a=>`<div class="event-item ev-${a.level}" style="font-size:12px">
+        <span style="font-weight:600;color:var(--${a.level==='danger'?'red':'amber'})">${a.level==='danger'?'✗':'⚠'}</span>
+        <span>${a.msg}</span></div>`).join('')
+    : '<p style="color:var(--t2);font-size:13px">Sin alertas activas.</p>';
+
+  // Analyzer KPIs
+  updateAnalyzerKPI(m);
+
+  // Streams
+  if(data.streams) renderStreams(data.streams);
+});
+
+function push(chart, dsIdx, val) {
+  chart.data.datasets[dsIdx].data.push(val);
+  if(chart.data.datasets[dsIdx].data.length>40) chart.data.datasets[dsIdx].data.shift();
+}
+
+function updateAnalyzerKPI(m) {
+  const mos=m.mos, j=m.jitter_ms, d=m.delay_ms;
+  const mosEl=document.getElementById('an-mos');
+  mosEl.textContent=mos;
+  const acMos=document.getElementById('ac-mos');
+  acMos.className='alert-card '+(mos>=4?'ac-ok':mos>=3.6?'ac-warn':'ac-err');
+  mosEl.style.color = mos>=4?'var(--green)':mos>=3.6?'var(--amber)':'var(--red)';
+  document.getElementById('an-jitter').textContent=j+' ms';
+  document.getElementById('ac-jitter').className='alert-card '+(j<=10?'ac-ok':'ac-warn');
+  document.getElementById('an-delay').textContent=d+' ms';
+  document.getElementById('ac-delay').className='alert-card '+(d<150?'ac-ok':'ac-err');
+}
+
+function renderStreams(streams) {
+  const colors = {good:'var(--green)',ok:'var(--amber)',bad:'var(--red)'};
+  document.getElementById('stream-tbody').innerHTML = streams.map((s,i)=>{
+    const mc = s.mos>=4?'good':s.mos>=3.6?'ok':'bad';
+    const jc = s.jitter_ms>10 ? 'var(--amber)' : 'var(--t1)';
+    const bw = Math.round(s.bw_kbps/1000*100)/100;
+    return `<tr>
+      <td style="color:var(--t2)">#${i+1}</td>
+      <td><span class="badge ${s.type.includes('Voice')?'b-blue':'b-amber'}">${s.type}</span></td>
+      <td>${s.src}</td><td>${s.dst}</td>
+      <td style="color:var(--t2)">${s.port}</td>
+      <td><span class="badge b-purple">${s.codec}</span></td>
+      <td style="color:${jc}">${s.jitter_ms} ms</td>
+      <td style="color:var(--t1)">${s.delay_ms} ms</td>
+      <td style="color:${s.loss_pct>1?'var(--amber)':'var(--t1)'}">${s.loss_pct}%</td>
+      <td style="color:var(--t2)">${s.pps}</td>
+      <td>
+        <div class="mos-bar-wrap">
+          <span class="mos-bar" style="width:${Math.round(s.mos/5*50)}px;background:${colors[mc]}"></span>
+          <span style="color:${colors[mc]}">${s.mos}</span>
+        </div>
+      </td>
+      <td><span class="badge b-${mc==='good'?'green':mc==='ok'?'amber':'red'}">${s.mos_status}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+// ─── Capture ───────────────────────────────────────────────────────────────
+async function toggleCapture() {
+  capturing = !capturing;
+  const btn = document.getElementById('cap-btn');
+  const st  = document.getElementById('cap-status');
+  if(capturing) {
+    await fetch('/api/analyzer/start', {method:'POST'});
+    btn.textContent = '■ Detener captura'; st.textContent = 'Capturando tráfico sintético RTP/RTSP...';
+  } else {
+    await fetch('/api/analyzer/stop', {method:'POST'});
+    btn.textContent = '▶ Iniciar captura'; st.textContent = 'Captura detenida.';
+  }
+}
+
+// ─── Config generator ──────────────────────────────────────────────────────
+function setVendor(v) {
+  currentVendor = v;
+  document.getElementById('vt-cisco').className  = 'vtab'+(v==='cisco' ?' active':'');
+  document.getElementById('vt-huawei').className = 'vtab'+(v==='huawei'?' active':'');
+  document.getElementById('cfg-iface').value = v==='cisco'?'GigabitEthernet0/1':'GigabitEthernet0/0/1';
+}
+
+async function generateConfig() {
+  const params = {
+    vendor:      currentVendor,
+    module:      document.getElementById('cfg-module').value,
+    interface:   document.getElementById('cfg-iface').value,
+    vlan_voice:  +document.getElementById('cfg-vv').value,
+    vlan_data:   +document.getElementById('cfg-vd').value,
+    src_ip:      document.getElementById('cfg-src').value,
+    wildcard:    document.getElementById('cfg-wc').value,
+    dscp:        document.getElementById('cfg-dscp').value,
+    cos:         +document.getElementById('cfg-cos').value,
+    acl_name:    document.getElementById('cfg-aclname').value,
+    voice_bw_pct:+document.getElementById('cfg-bw').value,
+  };
+  const res = await fetch('/api/config/generate', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(params)
+  });
+  const data = await res.json();
+  const el = document.getElementById('cfg-output');
+  el.textContent = data.success ? data.config : '! ERROR: ' + data.error;
+  if(data.success) el.dataset.config = JSON.stringify({...params, config: data.config});
+}
+
+async function saveConfig() {
+  const el = document.getElementById('cfg-output');
+  if(!el.dataset.config) { alert('Primero genera una configuración.'); return; }
+  const d = JSON.parse(el.dataset.config);
+  const res = await fetch('/api/config/save', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({vendor:d.vendor, module:d.module, config:d.config, params:d})
+  });
+  const r = await res.json();
+  if(r.success) { const btn=document.querySelector('.btn-ghost[onclick="saveConfig()"]'); btn.textContent='✓ Guardado'; setTimeout(()=>btn.textContent='Guardar en historial',1500); }
+}
+
+// ─── VLAN ports ────────────────────────────────────────────────────────────
+const portCycle = ['free','voice','trunk','data'];
+function initPorts() {
+  document.getElementById('port-grid').innerHTML = portStates.map((s,i)=>
+    `<div class="port-btn ${s}" onclick="cyclePort(${i})" title="${s.toUpperCase()}">${i}</div>`
+  ).join('');
+}
+function cyclePort(i) {
+  portStates[i] = portCycle[(portCycle.indexOf(portStates[i])+1)%portCycle.length];
+  initPorts();
+}
+function autoAssign() {
+  portStates = portStates.map((_,i)=> i<2?'trunk': i<10?'voice': i<20?'data':'free');
+  initPorts();
+}
+function resetPorts() { portStates=new Array(24).fill('free'); initPorts(); }
+
+async function genVlanConfig() {
+  const ports = portStates.map((s,i)=>({id:i, mode:s, label:`GigabitEthernet0/${i}`}));
+  const params = {
+    vendor:     document.getElementById('vlan-vendor').value,
+    vlan_voice: +document.getElementById('vlan-vv').value,
+    vlan_data:  +document.getElementById('vlan-vd').value,
+    dscp:       document.getElementById('vlan-dscp').value,
+    ports
+  };
+  const res  = await fetch('/api/vlan/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params)});
+  const data = await res.json();
+  document.getElementById('vlan-output').textContent = data.success ? data.config : '# ERROR: '+data.error;
+}
+
+// ─── ACL ───────────────────────────────────────────────────────────────────
+function setAclVendor(v) {
+  currentAclVendor = v;
+  document.getElementById('at-cisco').className  = 'vtab'+(v==='cisco' ?' active':'');
+  document.getElementById('at-huawei').className = 'vtab'+(v==='huawei'?' active':'');
+  document.getElementById('acl-ifc').value = v==='cisco'?'GigabitEthernet0/1':'GigabitEthernet0/0/1';
+}
+
+async function loadAclRules() {
+  const res = await fetch('/api/acl/rules/default');
+  aclRules = await res.json();
+  const tbody = document.getElementById('acl-tbody');
+  tbody.innerHTML = aclRules.map(r=>`<tr>
+    <td style="color:var(--t2)">${r.seq}</td>
+    <td class="acl-${r.action}">${r.action}</td>
+    <td><span class="badge b-blue">${r.proto}</span></td>
+    <td>${r.src}</td><td>${r.dst}</td>
+    <td style="color:var(--t2)">${r.dst_port}</td>
+    <td style="color:var(--t1)">${r.desc}</td>
+  </tr>`).join('');
+}
+
+async function genAcl() {
+  const params = {
+    vendor:    currentAclVendor,
+    name:      document.getElementById('acl-name').value,
+    interface: document.getElementById('acl-ifc').value,
+    rules:     aclRules,
+  };
+  const res  = await fetch('/api/acl/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params)});
+  const data = await res.json();
+  document.getElementById('acl-output').textContent = data.success ? data.config : '# ERROR: '+data.error;
+}
+
+// ─── History ───────────────────────────────────────────────────────────────
+async function loadHistory() {
+  const res  = await fetch('/api/history');
+  const data = await res.json();
+  const list = document.getElementById('history-list');
+  if(!data.length) { list.innerHTML='<p style="color:var(--t2);font-size:13px">No hay configuraciones guardadas aún.</p>'; return; }
+  list.innerHTML = data.map(h=>`
+    <div class="card" style="margin-bottom:8px;cursor:pointer" onclick='showHistoryEntry(${h.id})'>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <span class="badge b-${h.vendor==='cisco'?'blue':'red'}">${h.vendor.toUpperCase()}</span>
+        <span style="font-size:13px;font-weight:500">${h.module}</span>
+        <span style="font-size:11px;color:var(--t2);margin-left:auto">${h.saved_at}</span>
+        <button class="btn btn-danger" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation();deleteHistory(${h.id})">✕</button>
+      </div>
+      <div style="font-family:var(--mono);font-size:11px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${(h.config||'').split('\n')[0]}</div>
+    </div>`).join('');
+}
+
+let _historyCache = {};
+async function showHistoryEntry(id) {
+  const res  = await fetch('/api/history');
+  const data = await res.json();
+  const entry = data.find(e=>e.id===id);
+  if(!entry) return;
+  document.getElementById('cfg-output').textContent = entry.config||'';
+  showPanel('config', document.querySelector('.nav-item[onclick*="config"]'));
+}
+
+async function deleteHistory(id) {
+  await fetch('/api/history/'+id, {method:'DELETE'});
+  loadHistory();
+}
+async function clearHistory() {
+  if(!confirm('¿Limpiar todo el historial?')) return;
+  await fetch('/api/history/clear',{method:'POST'});
+  loadHistory();
+}
+
+// ─── Events ────────────────────────────────────────────────────────────────
+async function loadEvents() {
+  const res  = await fetch('/api/events');
+  const data = await res.json();
+  const list = document.getElementById('event-list');
+  if(!data.length) { list.innerHTML='<p style="color:var(--t2);font-size:13px">Sin eventos.</p>'; return; }
+  list.innerHTML = data.map(e=>`
+    <div class="event-item ev-${e.level}">
+      <span class="ev-time">${e.timestamp}</span>
+      <div>
+        <div class="ev-msg">${e.message}</div>
+        <div class="ev-src">${e.source}</div>
+      </div>
+      <span class="badge b-${e.level==='success'?'green':e.level==='info'?'blue':e.level==='warn'?'amber':'red'}">${e.level.toUpperCase()}</span>
+    </div>`).join('');
+}
+
+// ─── Copy ──────────────────────────────────────────────────────────────────
+function copyCode(id) {
+  const text = document.getElementById(id).textContent;
+  navigator.clipboard?.writeText(text).then(()=>{
+    const btn = document.querySelector(`.copy-btn[onclick="copyCode('${id}')"]`);
+    btn.textContent = '✓ Copiado'; setTimeout(()=>btn.textContent='Copiar',1800);
+  });
+}
+
+// ─── Init ──────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', ()=>{
+  initCharts();
+  initPorts();
+  loadAclRules();
+  // Solicitar primer lote de datos
+  fetch('/api/dashboard/metrics').then(r=>r.json()).then(m=>{
+    if(m.bw_mbps) { push(bwChart,0,m.bw_mbps); bwChart.update('none'); }
+  });
+});
+</script>
+</body>
+</html>
